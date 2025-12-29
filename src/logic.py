@@ -1122,6 +1122,50 @@ async def can_primitive_solve_challenge_async(
         return False
     
 
+def can_primitive_solve_challenge_sync(
+    primitive: Primitive,
+    challenge: Challenge,
+) -> bool:
+    try:
+        transform_train_results = run_python_transform_sync(
+            code=primitive.python_code_str,
+            grid_lists=[deepcopy(train.input) for train in challenge.train],
+            timeout=5,
+            raise_exception=False, # since we are applying all primitives to all tasks
+        )
+        transform_eval_results = run_python_transform_sync(
+            code=primitive.python_code_str,
+            grid_lists=[deepcopy(test.input) for test in challenge.test],
+            timeout=5,
+            raise_exception=False, # since we are applying all primitives to all tasks
+        )
+        if transform_train_results.transform_results and transform_eval_results.transform_results:
+            transformed_train_grids = transform_train_results.transform_results
+            transformed_eval_grids = transform_eval_results.transform_results
+            num_train_correct, num_eval_correct = 0, 0
+            for idx, train in enumerate(challenge.train):
+                if train.output == transformed_train_grids[idx]:
+                    num_train_correct += 1
+            for idx, test in enumerate(challenge.test):
+                if test.output == transformed_eval_grids[idx]:
+                    num_eval_correct += 1
+
+            if num_train_correct == len(challenge.train) and num_eval_correct == len(challenge.test):
+                return True
+        return False
+    except Exception as e:
+        logfire.debug(f"[{challenge.id}] Error applying primitive {primitive.id}: {e}")
+        return False
+
+def can_library_solve_challenge_sync(
+    library: Library,
+    challenge: Challenge,
+) -> bool:
+    for primitive in library.primitives:
+        if can_primitive_solve_challenge_sync(primitive, challenge):
+            return True
+    return False
+
 async def can_library_solve_challenge(
     library: Library,
     challenge: Challenge,
